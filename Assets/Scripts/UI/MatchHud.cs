@@ -33,9 +33,20 @@ namespace CarCombat
             };
         }
 
+        void Update()
+        {
+            while (SecureUdpProxy.TryTakeLog(out var line))
+                Debug.LogWarning(line);
+        }
+
+        void OnDestroy()
+        {
+            SecureUdpProxy.Stop();
+        }
+
         public static Rect Panel => AimScope.Open
-            ? new Rect(324f, 12f, 388f, 540f)
-            : new Rect(12f, 12f, 388f, 540f);
+            ? new Rect(324f, 12f, 420f, 620f)
+            : new Rect(12f, 12f, 420f, 620f);
 
         public static bool ContainsPointer()
         {
@@ -76,28 +87,82 @@ namespace CarCombat
         {
             GUILayout.Label(status);
             if (GUILayout.Button("Хост — listen server", GUILayout.Height(32f)))
-            {
-                EnsurePayload(manager);
-                manager.StartHost();
-                status = "Хост запущен";
-            }
+                StartHost(manager);
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("Адрес", GUILayout.Width(52f));
             address = GUILayout.TextField(address, GUILayout.Width(140f));
             GUILayout.EndHorizontal();
             if (GUILayout.Button("Клиент", GUILayout.Height(32f)))
+                StartClient(manager);
+
+            GUILayout.Label("Снаружи порт 7777 шифруется: X25519 и AES-256-GCM.");
+            GUILayout.Label("Сначала хост в этом окне, затем собранный exe как клиент.");
+        }
+
+        void StartHost(NetworkManager manager)
+        {
+            EnsurePayload(manager);
+            try
             {
-                var transport = manager.GetComponent<UnityTransport>();
-                EnsurePayload(manager);
-                transport.SetConnectionData(address, 7777);
-                if (manager.StartClient())
-                    status = "Подключение к " + address;
-                else
-                    status = "Клиент не запустился";
+                if (!SecureUdpProxy.StartHost())
+                {
+                    status = "Порт 7777 занят";
+                    return;
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SecureUdpProxy.Stop();
+                status = ex.Message;
+                return;
             }
 
-            GUILayout.Label("Сначала хост в этом окне, затем собранный exe как клиент.");
+            var transport = manager.GetComponent<UnityTransport>();
+            transport.SetConnectionData("127.0.0.1", (ushort)SecureUdpProxy.InternalPort, "127.0.0.1");
+            if (!manager.StartHost())
+            {
+                SecureUdpProxy.Stop();
+                status = "Хост не запустился";
+                return;
+            }
+
+            status = "Хост запущен, UDP зашифрован";
+        }
+
+        void StartClient(NetworkManager manager)
+        {
+            var transport = manager.GetComponent<UnityTransport>();
+            EnsurePayload(manager);
+            try
+            {
+                if (!SecureUdpProxy.StartClient(address, out int localPort))
+                {
+                    status = "Адрес не разобран";
+                    return;
+                }
+
+                transport.SetConnectionData("127.0.0.1", (ushort)localPort);
+                if (manager.StartClient())
+                    status = "Шифрованное подключение к " + address;
+                else
+                {
+                    SecureUdpProxy.Stop();
+                    status = "Клиент не запустился";
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SecureUdpProxy.Stop();
+                status = ex.Message;
+            }
+        }
+
+        void Disconnect(NetworkManager manager)
+        {
+            manager.Shutdown();
+            SecureUdpProxy.Stop();
+            status = "Отключено";
         }
 
         static void EnsurePayload(NetworkManager manager)
@@ -120,7 +185,7 @@ namespace CarCombat
                 GUILayout.Label("Ожидание машины...");
                 DrawEmulation();
                 if (GUILayout.Button("Отключиться"))
-                    manager.Shutdown();
+                    Disconnect(manager);
                 return;
             }
 
@@ -164,8 +229,9 @@ namespace CarCombat
             else
                 GUILayout.Label("Хост локальный: эмуляция видна на окне клиента.");
 
+            GUILayout.Label("Канал UDP: X25519, AES-256-GCM, порт 7777.");
             if (GUILayout.Button("Отключиться"))
-                manager.Shutdown();
+                Disconnect(manager);
         }
 
         void DrawEmulation()

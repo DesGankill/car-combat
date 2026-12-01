@@ -229,6 +229,7 @@ namespace CarCombat
             if (Mathf.Abs(Mathf.DeltaAngle(snapped.yaw + snapped.turret, 80f)) > 1f || Mathf.Abs(snapped.pitch + 15f) > 0.1f)
                 throw new InvalidOperationException("Прицел не повернул пушку сразу: " + snapped.turret + " / " + snapped.pitch);
 
+            TrafficCipher.CheckVectors();
             var traffic = ReplicationBudget.Measure();
             if (traffic.props < 50)
                 throw new InvalidOperationException("На арене меньше 50 реплицируемых объектов: " + traffic.props);

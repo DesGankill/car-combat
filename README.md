@@ -39,3 +39,5 @@
 Подробности — в `docs/Prediction_Implementation.md`. Протокол проверки — в `docs/Prediction_Test_Matrix.md`.
 
 Практическая №5, репликация декора: `docs/Replication_Baseline.md` и `docs/Replication_Optimization.md`. На арене 64 объекта, в панели виден замер «до» и «после».
+
+Практическая №6, шифрование UDP: `docs/Security.md` и `docs/Cloudflare_Spectrum_Setup.md`. Хост слушает игровой порт только через прокси. Снаружи видны пакеты `KEY_EXCHANGE` и `ENCRYPTED`.
